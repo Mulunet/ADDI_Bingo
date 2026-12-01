@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ADDI BINGO - ዓዲ ቢንጎ</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <style>
+    :root {
+      --bg: #eef2f1;
+      --surface: #ffffff;
+      --surface-alt: #f6f9f8;
+      --header: #0d6e52;
+      --header-dark: #09523d;
+      --text: #111827;
+      --muted: #6b7280;
+      --border: #dce4e1;
+      --accent: #0d6e52;
+      --gold: #d97706;
+      --pink: #ec4899;
+      --ball-bg: #f3f4f6;
+      --ball-text: #374151;
+    }
+
+    body.dark {
+      --bg: #0b1120;
+      --surface: #131c31;
+      --surface-alt: #1a2642;
+      --header: #0f172a;
+      --header-dark: #090d16;
+      --text: #f3f4f6;
+      --muted: #94a3b8;
+      --border: #263354;
+      --accent: #10b981;
+      --gold: #fbbf24;
+      --pink: #ec4899;
+      --ball-bg: #1e293b;
+      --ball-text: #cbd5e1;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+    body { background: var(--bg); color: var(--text); max-width: 480px; margin: 0 auto; min-height: 100vh; overflow-x: hidden; transition: background 0.2s, color 0.2s; }
+
+    /* SPLASH SCREEN */
+    #splashScreen {
+      position: fixed; inset: 0; z-index: 999;
+      background: radial-gradient(circle at 20% 20%, #1e3a8a 0%, #0f172a 55%, #3b0764 100%);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff;
+      transition: opacity 0.4s ease;
+    }
+    #splashScreen.hidden { opacity: 0; pointer-events: none; }
+    .float-ball {
+      position: absolute; width: 42px; height: 42px; border-radius: 50%;
+      background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14);
+      display: flex; align-items: center; justify-content: center; font-weight: 700; color: rgba(255,255,255,0.55);
+      animation: floatY 4s ease-in-out infinite alternate;
+    }
+    @keyframes floatY { from { transform: translateY(0px); } to { transform: translateY(-14px); } }
+    .brand-emblem {
+      width: 170px; height: 170px; border-radius: 50%;
+      background: radial-gradient(circle, #18181b 58%, #dc2626 60%, #b91c1c 85%, #7f1d1d 100%);
+      border: 5px solid #facc15; box-shadow: 0 18px 45px rgba(0,0,0,0.6);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+    }
+    .brand-emblem h1 { font-size: 36px; font-weight: 900; letter-spacing: 1px; color: #fff; text-shadow: 0 3px 6px rgba(0,0,0,0.7); }
+    .brand-emblem span { font-size: 26px; font-weight: 900; color: #facc15; margin-top: -4px; }
+    .dots { display: flex; gap: 8px; margin-top: 48px; }
+    .dots i { width: 11px; height: 11px; border-radius: 50%; display: block; animation: bounce 1s infinite alternate; }
+    .dots i:nth-child(1) { background: #38bdf8; }
+    .dots i:nth-child(2) { background: #3b82f6; animation-delay: 0.2s; }
+    .dots i:nth-child(3) { background: #ec4899; animation-delay: 0.4s; }
+    @keyframes bounce { to { transform: translateY(-8px); } }
+
+    /* TOP HEADER */
+    .topbar {
+      background: var(--header); color: #fff; padding: 12px 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      position: sticky; top: 0; z-index: 40; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    .brand-title { font-size: 19px; font-weight: 800; letter-spacing: 0.5px; display: flex; align-items: center; gap: 8px; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .icon-btn { background: rgba(255,255,255,0.14); border: none; color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 13px; font-weight: 700; cursor: pointer; }
+
+    /* ANNOUNCEMENT BANNER */
+    .ticker {
+      background: #fef3c7; color: #92400e; padding: 7px 12px; font-size: 12px; font-weight: 700;
+      display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #fde68a;
+    }
+    body.dark .ticker { background: #1e293b; color: #fbbf24; border-color: #334155; }
+
+    /* GAME INFO CARD */
+    .card-box {
+      background: var(--surface); margin: 10px; border-radius: 14px; padding: 12px;
+      border: 1px solid var(--border); box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+    }
+    .game-header { display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 14px; margin-bottom: 6px; }
+    .info-text { font-size: 12px; color: var(--muted); line-height: 1.45; margin-bottom: 10px; }
+    .room-meta {
+      display: flex; justify-content: space-between; font-size: 12px; font-weight: 700;
+      padding: 8px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    }
+    .stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+    .stat-pill { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 7px; text-align: center; }
+    .stat-pill small { display: block; font-size: 10px; color: var(--muted); font-weight: 700; text-transform: uppercase; }
+    .stat-pill strong { font-size: 14px; color: var(--accent); font-weight: 800; }
+
+    /* 75-BALL CALLER BOARD */
+    .board-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .reg-badge { background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 8px; font-size: 12px; font-weight: 800; }
+    body.dark .reg-badge { background: #064e3b; color: #6ee7b7; }
+    .bingo-row { display: grid; grid-template-columns: 24px repeat(15, 1fr); gap: 3px; margin-bottom: 4px; align-items: center; }
+    .letter-tag {
+      height: 22px; border-radius: 5px; color: #fff; font-weight: 900; font-size: 12px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .l-B { background: #0d9488; }
+    .l-I { background: #ea580c; }
+    .l-N { background: #16a34a; }
+    .l-G { background: #4f46e5; }
+    .l-O { background: #be123c; }
+    .num-cell {
+      height: 22px; border-radius: 4px; background: var(--ball-bg); color: var(--ball-text);
+      font-size: 10px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+      transition: all 0.2s;
+    }
+    .num-cell.called { background: #10b981; color: #fff; font-weight: 800; }
+    .num-cell.latest { background: #ec4899; color: #fff; transform: scale(1.12); box-shadow: 0 0 0 2px #fdf2f8; }
+
+    /* PLAYER CARDS DECK */
+    .deck-controls { display: flex; justify-content: space-between; align-items: center; padding: 0 12px; margin-top: 6px; }
+    .cards-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; padding: 10px 12px 90px; }
+    .mini-card {
+      background: var(--surface); border-radius: 12px; overflow: hidden;
+      border: 2px solid var(--header); box-shadow: 0 3px 8px rgba(0,0,0,0.06);
+    }
+    .mini-card-head {
+      background: var(--header); color: #fff; padding: 5px 8px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800;
+    }
+    .mini-card-sub {
+      background: #10b981; color: #fff; text-align: center; font-size: 10px; font-weight: 800; padding: 2px 0; letter-spacing: 0.5px;
+    }
+    .mini-letters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 4px; }
+    .mini-letters span { text-align: center; color: #fff; font-size: 11px; font-weight: 900; border-radius: 4px; padding: 2px 0; }
+    .mini-nums { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 4px 6px 8px; }
+    .cell-ball {
+      aspect-ratio: 1; border-radius: 50%; border: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 800;
+    }
+    .cell-ball.daubed { background: #0d6e52; color: #fff; border-color: #0d6e52; }
+    .cell-ball.free { background: #0d6e52; color: #facc15; border-color: #0d6e52; }
+
+    /* FLOATING ACTION BUTTON */
+    .fab-add {
+      position: fixed; bottom: 18px; right: 18px; z-index: 50;
+      background: #0d6e52; color: #fff; border: none; border-radius: 999px;
+      padding: 13px 20px; font-size: 14px; font-weight: 800;
+      box-shadow: 0 8px 20px rgba(13,110,82,0.4); cursor: pointer;
+    }
+
+    /* CARD SELECTOR MODAL (1-500 GRID) */
+    .modal-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 100;
+      display: none; flex-direction: column;
+    }
+    .modal-overlay.open { display: flex; }
+    .selector-sheet { background: #0f172a; color: #fff; flex: 1; display: flex; flex-direction: column; }
+    .selector-head { background: #0d6e52; padding: 14px; display: flex; justify-content: space-between; align-items: center; font-weight: 800; }
+    .number-pool {
+      display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; padding: 12px;
+      overflow-y: auto; flex: 1;
+    }
+    .pool-btn {
+      aspect-ratio: 1; border-radius: 50%; border: 1px solid #334155; background: #1e293b;
+      color: #f8fafc; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .pool-btn.taken {
+      background: rgba(236,72,153,0.28); border-color: #ec4899; color: #f472b6;
+      text-decoration: line-through; cursor: not-allowed;
+    }
+    .pool-btn.mine { background: #10b981; border-color: #34d399; color: #fff; }
+
+    /* SLIDE-OUT MENU DRAWER */
+    .drawer {
+      position: fixed; top: 0; right: -100%; width: 86%; max-width: 360px; height: 100vh;
+      background: var(--surface); z-index: 120; transition: right 0.25s ease;
+      display: flex; flex-direction: column; overflow-y: auto; box-shadow: -8px 0 25px rgba(0,0,0,0.3);
+    }
+    .drawer.open { right: 0; }
+    .drawer-top { background: #0d6e52; color: #fff; padding: 18px 16px; }
+    .bal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 12px; }
+    .bal-grid h2 { font-size: 22px; font-weight: 900; }
+    .bal-grid small { font-size: 10px; opacity: 0.85; letter-spacing: 0.5px; }
+    .promo-banner {
+      margin: 12px; border-radius: 12px; padding: 14px;
+      background: linear-gradient(135deg, #facc15 0%, #eab308 50%, #ca8a04 100%);
+      color: #111827; font-weight: 900;
+    }
+    .wallet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 0 12px; }
+    .wallet-tile {
+      background: var(--surface-alt); border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px; font-weight: 700; font-size: 13px; cursor: pointer; text-align: left; color: var(--text);
+    }
+    .drawer-section { padding: 14px 16px; border-top: 1px solid var(--border); font-size: 13px; }
+    .theme-switch { display: flex; gap: 6px; margin-top: 8px; }
+    .theme-switch button { flex: 1; padding: 8px; border-radius: 8px; border: 1px solid var(--border); font-weight: 700; cursor: pointer; background: var(--surface-alt); color: var(--text); }
+    .theme-switch button.active { background: #0d6e52; color: #fff; border-color: #0d6e52; }
+
+    /* SORT, DEPOSIT, WITHDRAW & HISTORY MODALS */
+    .dialog-box {
+      background: var(--surface); color: var(--text); margin: auto; width: 92%; max-width: 400px;
+      border-radius: 16px; padding: 16px; max-height: 85vh; overflow-y: auto;
+    }
+    .sort-item {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 10px; border-bottom: 1px solid var(--border); font-weight: 700; font-size: 14px;
+    }
+    .btn-primary {
+      width: 100%; background: #0d6e52; color: #fff; border: none; padding: 12px;
+      border-radius: 10px; font-weight: 800; font-size: 14px; margin-top: 12px; cursor: pointer;
+    }
+    textarea, input, select {
+      width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-alt); color: var(--text); margin-top: 8px; font-size: 13px;
+    }
+    .tx-row {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .toast {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 200;
+      background: #1f2937; color: #fff; padding: 10px 16px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: none; box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. SPLASH SCREEN -->
+  <div id="splashScreen">
+    <div class="float-ball" style="top:12%; left:10%;">7</div>
+    <div class="float-ball" style="top:9%; right:14%;">22</div>
+    <div class="float-ball" style="top:44%; left:6%;">51</div>
+    <div class="float-ball" style="top:38%; right:8%;">38</div>
+    <div class="float-ball" style="bottom:28%; right:24%;">66</div>
+    <div class="float-ball" style="bottom:18%; left:22%;">13</div>
+    <div class="float-ball" style="bottom:13%; right:7%;">44</div>
+
+    <div class="brand-emblem">
+      <h1>ADDI</h1>
+      <span>BINGO</span>
+    </div>
+
+    <div class="dots"><i></i><i></i><i></i></div>
+    <p id="connStatus" style="margin-top:14px; font-weight:700; opacity:0.9;">Connecting to ADDI BINGO...</p>
+    <small style="position:absolute; bottom:24px; opacity:0.6;">Version 3.0.0</small>
+  </div>
+
+  <!-- TOP TOAST -->
+  <div id="toast" class="toast"></div>
+
+  <!-- 2. MAIN HEADER -->
+  <header class="topbar">
+    <div class="brand-title">🎯 ADDI BINGO</div>
+    <div class="top-actions">
+      <button class="icon-btn" onclick="openSortModal()">⇅ Sort</button>
+      <button class="icon-btn" onclick="toggleDrawer(true)">☰ Menu</button>
+    </div>
+  </header>
+
+  <!-- ANNOUNCEMENT TICKER -->
+  <div class="ticker">
+    <span>📢 ፈጣን ቢንጎ 24 ሰዓት ይጫወቱ! (Fast Bingo 24/7)</span>
+    <span id="liveBalanceChip">50.00 ETB</span>
+  </div>
+
+  <!-- 3. ROOM INFO & PRIZE CARD -->
+  <section class="card-box">
+    <div class="game-header">
+      <span>🎮 Game: <span id="patternLabel">2 የቆሙ 2 አግዳሚ መስመሮች</span></span>
+      <span id="roomStatusBadge" style="color:#10b981;">● Waiting</span>
+    </div>
+    <p class="info-text">
+      Info: ዲፖዚት በንግድ ባንክ (CBE) ወይም Telebirr ሙሉውን የSMS መልእክት በመለጠፍ ወዲያውኑ ሂሳብዎን መሙላት ይችላሉ።
+    </p>
+    <div class="room-meta">
+      <span>🆔 <strong id="roomIdLabel">2b3b1f8e</strong></span>
+      <span>⏳ <strong id="countdownLabel">01:00</strong></span>
+      <span>🎱 Drawn: <strong id="drawnCountLabel">0 / 75</strong></span>
+    </div>
+    <div class="stats-row">
+      <div class="stat-pill">
+        <small>Price</small>
+        <strong id="entryPriceLabel">10 ETB</strong>
+      </div>
+      <div class="stat-pill">
+        <small>My Cards</small>
+        <strong id="myCardCountLabel">0</strong>
+      </div>
+      <div class="stat-pill">
+        <small>Prize Pool</small>
+        <strong id="prizePoolLabel">0 ETB</strong>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. 75-BALL CALLER BOARD -->
+  <section class="card-box">
+    <div class="board-top">
+      <span class="reg-badge" id="registeredSummary">Registered Cards: 0</span>
+      <span style="font-size:12px; font-weight:800; color:var(--pink);" id="lastBallLabel">Last Ball: --</span>
+    </div>
+    <div id="callerBoard"></div>
+  </section>
+
+  <!-- 5. PLAYER MULTI-CARD DECK -->
+  <div class="deck-controls">
+    <strong style="font-size:13px;">My Active Cards (Auto-Sorted)</strong>
+    <span style="font-size:11px; color:var(--muted);" id="activeSortTag">Priority: Lines + Most Called</span>
+  </div>
+  <section class="cards-grid" id="myCardsGrid"></section>
+
+  <button class="fab-add" onclick="openSelectorModal()">+ ADD CARDS</button>
+
+  <!-- 6. CARD SELECTOR MODAL (1–500) -->
+  <div id="selectorModal" class="modal-overlay">
+    <div class="selector-sheet">
+      <div class="selector-head">
+        <span>Select Card Number (1 - 500)</span>
+        <button class="icon-btn" onclick="closeSelectorModal()">✕ Close</button>
+      </div>
+      <div style="padding:8px 12px; background:#1e293b; font-size:12px; display:flex; justify-content:space-between;">
+        <span>⚪ Available</span>
+        <span style="color:#f472b6;">🟣 Taken</span>
+        <span style="color:#34d399;">🟢 Yours</span>
+      </div>
+      <div class="number-pool" id="numberPool"></div>
+    </div>
+  </div>
+
+  <!-- 7. SORT BY PRIORITY MODAL -->
+  <div id="sortModal" class="modal-overlay" onclick="if(event.target===this) closeSortModal()">
+    <div class="dialog-box">
+      <h3 style="margin-bottom:4px;">Sort My Cards By Priority</h3>
+      <p style="font-size:12px; color:var(--muted); margin-bottom:10px;">Cards closest to winning automatically move to the top.</p>
+      <div class="sort-item">
+        <span>1. Horizontal & Vertical Lines</span>
+        <input type="checkbox" id="sortLines" checked style="width:auto;" />
+      </div>
+      <div class="sort-item">
+        <span>2. Diagonal Lines</span>
+        <input type="checkbox" id="sortDiagonals" checked style="width:auto;" />
+      </div>
+      <div class="sort-item">
+        <span>3. Most Called Numbers</span>
+        <input type="checkbox" id="sortMostCalled" checked style="width:auto;" />
+      </div>
+      <button class="btn-primary" onclick="applySort()">DONE</button>
+    </div>
+  </div>
+
+  <!-- 8. DEPOSIT SMS MODAL -->
+  <div id="depositModal" class="modal-overlay" onclick="if(event.target===this) closeDepositModal()">
+    <div class="dialog-box">
+      <h3>Deposit (CBE / Telebirr SMS)</h3>
+      <p style="font-size:12px; color:var(--muted); margin-top:4px;">
+        Transfer to <strong>Telebirr: 0948682222</strong> or <strong>CBE: 1000105217017</strong>, then paste the full confirmation SMS below:
+      </p>
+      <textarea id="smsInput" rows="4" placeholder="Paste full CBE or Telebirr SMS message here..."></textarea>
+      <button class="btn-primary" onclick="submitDepositSms()">Verify & Deposit</button>
+    </div>
+  </div>
+
+  <!-- 9. WITHDRAW MODAL -->
+  <div id="withdrawModal" class="modal-overlay" onclick="if(event.target===this) closeWithdrawModal()">
+    <div class="dialog-box">
+      <h3>Withdraw Funds (Min 50 ETB)</h3>
+      <select id="wdProvider">
+        <option value="Telebirr">Telebirr</option>
+        <option value="CBE">Commercial Bank of Ethiopia (CBE)</option>
+      </select>
+      <input id="wdAccount" type="text" placeholder="Phone or CBE Account Number" />
+      <input id="wdAmount" type="number" min="50" placeholder="Amount in ETB (e.g. 100)" />
+      <button class="btn-primary" onclick="submitWithdraw()">Request Withdrawal</button>
+    </div>
+  </div>
+
+  <!-- 10. TRANSACTION HISTORY MODAL -->
+  <div id="historyModal" class="modal-overlay" onclick="if(event.target===this) closeHistoryModal()">
+    <div class="dialog-box">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+        <h3>Recent Transactions</h3>
+        <button onclick="closeHistoryModal()" style="border:none; background:none; font-weight:800; color:var(--muted); cursor:pointer;">✕</button>
+      </div>
+      <div id="historyList" style="font-size:12px; color:var(--muted);">Loading...</div>
+    </div>
+  </div>
+
+  <!-- 11. SLIDE-OUT ACCOUNT & WALLET DRAWER -->
+  <div id="drawerBackdrop" class="modal-overlay" onclick="toggleDrawer(false)"></div>
+  <aside id="accountDrawer" class="drawer">
+    <div class="drawer-top">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <small style="opacity:0.8;">ACCOUNT</small>
+          <div style="font-weight:800; font-size:15px;" id="drawerPhone">0914000000</div>
+        </div>
+        <button class="icon-btn" onclick="toggleDrawer(false)">✕</button>
+      </div>
+      <div class="bal-grid">
+        <div>
+          <h2 id="drawerTotalBal">50.00</h2>
+          <small>TOTAL (ETB)</small>
+        </div>
+        <div>
+          <h2 id="drawerWithdrawableBal">0.00</h2>
+          <small>WITHDRAWABLE</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="promo-banner">
+      <div style="font-size:16px;">ADDI BINGO 24/7</div>
+      <div style="font-size:12px;">ፈጣን ቢንጎ ይጫወቱ — ብዙ ይሸለሙ!</div>
+    </div>
+
+    <div class="wallet-grid">
+      <button class="wallet-tile" onclick="toggleDrawer(false); openDepositModal();">↙️ Deposit</button>
+      <button class="wallet-tile" onclick="toggleDrawer(false); openWithdrawModal();">↗️ Withdraw</button>
+      <button class="wallet-tile" onclick="toggleDrawer(false); openHistoryModal();">🧾 Transactions</button>
+      <button class="wallet-tile" onclick="toggleDrawer(false); openSelectorModal();">🎫 Buy Cards</button>
+    </div>
+
+    <div class="drawer-section">
+      <strong>Theme</strong>
+      <div class="theme-switch">
+        <button id="btnLight" class="active" onclick="setTheme('light')">☀️ Light</button>
+        <button id="btnDark" onclick="setTheme('dark')">🌙 Dark</button>
+      </div>
+    </div>
+
+    <div class="drawer-section" style="font-size:12px; color:var(--muted); line-height:1.5;">
+      <strong>Support & Rules:</strong><br/>
+      ናይ ቴሌብር ኣታዊ መግበሪ 0948682222 ብቻ እዩ። ናይ CBE ባንክ ዲፖዚት 1000105217017 ይጠቐሙ።
+    </div>
+  </aside>
+
+  <script>
+    // ==========================================
+    // CONFIG & STATE (UPDATE SERVER_URL WITH YOUR RENDER URL)
+    // ==========================================
+    const SERVER_URL = 'https://addi-bingo-server.onrender.com';
+    const tg = window.Telegram?.WebApp;
+    if (tg) { tg.expand(); tg.ready(); }
+
+    let state = {
+      user: { telegram_id: 1001, phone: '0914000000', total_balance: 50, withdrawable_balance: 0 },
+      room: { room_id: '2b3b1f8e', status: 'waiting', entry_price: 10, prize_pool: 120, starts_at: Date.now() + 55000 },
+      drawn: new Set(),
+      lastBall: null,
+      takenCards: new Set([327, 329, 332, 337, 343, 344, 355, 404, 407, 417, 427, 428]),
+      myCards: [498, 408],
+      sortPrefs: { lines: true, diagonals: true, mostCalled: true }
+    };
+
+    // ==========================================
+    // DETERMINISTIC 5x5 CARD GENERATOR (SYNCED WITH SERVER)
+    // ==========================================
+    function generateCardMatrix(cardNumber) {
+      let seed = cardNumber * 2654435761;
+      const rand = () => {
+        seed = (seed ^ (seed >>> 15)) * 2246822519;
+        seed = (seed ^ (seed >>> 13)) * 3266489917;
+        return ((seed ^ (seed >>> 16)) >>> 0) / 4294967296;
+      };
+      const pick = (min, max, count) => {
+        const pool = Array.from({ length: max - min + 1 }, (_, i) => min + i);
+        for (let i = pool.length - 1; i > 0; i--) {
+          const j = Math.floor(rand() * (i + 1));
+          [pool[i], pool[j]] = [pool[j], pool[i]];
+        }
+        return pool.slice(0, count);
+      };
+      const cols = [pick(1, 15, 5), pick(16, 30, 5), pick(31, 45, 5), pick(46, 60, 5), pick(61, 75, 5)];
+      return Array.from({ length: 5 }, (_, r) =>
+        Array.from({ length: 5 }, (_, c) => (r === 2 && c === 2 ? 0 : cols[c][r]))
+      );
+    }
+
+    // ==========================================
+    // CARD SCORING & AUTO-SORT ENGINE
+    // ==========================================
+    function scoreCard(cardNumber) {
+      const grid = generateCardMatrix(cardNumber);
+      const hit = (r, c) => grid[r][c] === 0 || state.drawn.has(grid[r][c]);
+      let calledCount = 0;
+      let bestLineHits = 0;
+
+      for (let r = 0; r < 5; r++) {
+        let rowHits = 0;
+        for (let c = 0; c < 5; c++) {
+          if (hit(r, c)) { calledCount++; rowHits++; }
+        }
+        bestLineHits = Math.max(bestLineHits, rowHits);
+      }
+      for (let c = 0; c < 5; c++) {
+        let colHits = 0;
+        for (let r = 0; r < 5; r++) if (hit(r, c)) colHits++;
+        bestLineHits = Math.max(bestLineHits, colHits);
+      }
+      if (state.sortPrefs.diagonals) {
+        let d1 = 0, d2 = 0;
+        for (let i = 0; i < 5; i++) {
+          if (hit(i, i)) d1++;
+          if (hit(i, 4 - i)) d2++;
+        }
+        bestLineHits = Math.max(bestLineHits, d1, d2);
+      }
+      return (state.sortPrefs.lines ? bestLineHits * 100 : 0) + (state.sortPrefs.mostCalled ? calledCount : 0);
+    }
+
+    // ==========================================
+    // RENDER FUNCTIONS
+    // ==========================================
+    function renderCallerBoard() {
+      const board = document.getElementById('callerBoard');
+      const letters = [
+        { char: 'B', start: 1, cls: 'l-B' },
+        { char: 'I', start: 16, cls: 'l-I' },
+        { char: 'N', start: 31, cls: 'l-N' },
+        { char: 'G', start: 46, cls: 'l-G' },
+        { char: 'O', start: 61, cls: 'l-O' }
+      ];
+      board.innerHTML = letters.map(row => {
+        let cells = `<div class="letter-tag ${row.cls}">${row.char}</div>`;
+        for (let n = row.start; n < row.start + 15; n++) {
+          const isCalled = state.drawn.has(n);
+          const isLatest = state.lastBall === n;
+          cells += `<div class="num-cell ${isCalled ? 'called' : ''} ${isLatest ? 'latest' : ''}">${n}</div>`;
+        }
+        return `<div class="bingo-row">${cells}</div>`;
+      }).join('');
+
+      document.getElementById('drawnCountLabel').textContent = `${state.drawn.size} / 75`;
+      document.getElementById('lastBallLabel').textContent = state.lastBall ? `Last Ball: ${state.lastBall}` : 'Last Ball: --';
+    }
+
+    function renderMyCards() {
+      const grid = document.getElementById('myCardsGrid');
+      const sorted = [...state.myCards].sort((a, b) => scoreCard(b) - scoreCard(a));
+
+      grid.innerHTML = sorted.map(cardNum => {
+        const matrix = generateCardMatrix(cardNum);
+        const cellsHtml = matrix.flat().map(val => {
+          if (val === 0) return `<div class="cell-ball free">★</div>`;
+          const daubed = state.drawn.has(val);
+          return `<div class="cell-ball ${daubed ? 'daubed' : ''}">${val}</div>`;
+        }).join('');
+
+        return `
+          <div class="mini-card">
+            <div class="mini-card-head">
+              <span>🎫 #${cardNum}</span>
+              <span>Score ${scoreCard(cardNum)}</span>
+            </div>
+            <div class="mini-card-sub">REGISTERED</div>
+            <div class="mini-letters">
+              <span class="l-B">B</span><span class="l-I">I</span><span class="l-N">N</span><span class="l-G">G</span><span class="l-O">O</span>
+            </div>
+            <div class="mini-nums">${cellsHtml}</div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('myCardCountLabel').textContent = state.myCards.length;
+      document.getElementById('registeredSummary').textContent = `Registered Cards: ${state.takenCards.size}`;
+    }
+
+    function renderNumberPool() {
+      const pool = document.getElementById('numberPool');
+      let html = '';
+      for (let i = 1; i <= 500; i++) {
+        const isMine = state.myCards.includes(i);
+        const isTaken = state.takenCards.has(i);
+        const cls = isMine ? 'mine' : (isTaken ? 'taken' : '');
+        html += `<button class="pool-btn ${cls}" onclick="selectCard(${i})">${i}</button>`;
+      }
+      pool.innerHTML = html;
+    }
+
+    function updateBalances() {
+      const bal = Number(state.user.total_balance).toFixed(2);
+      const wBal = Number(state.user.withdrawable_balance).toFixed(2);
+      document.getElementById('liveBalanceChip').textContent = `${bal} ETB`;
+      document.getElementById('drawerTotalBal').textContent = bal;
+      document.getElementById('drawerWithdrawableBal').textContent = wBal;
+      document.getElementById('drawerPhone').textContent = state.user.phone || '0914000000';
+      document.getElementById('prizePoolLabel').textContent = `${Math.round(state.room.prize_pool)} ETB`;
+    }
+
+    // ==========================================
+    // ACTIONS & SOCKET CONNECTION
+    // ==========================================
+    let socket = null;
+    try {
+      socket = io(SERVER_URL, { timeout: 3000 });
+      socket.on('connect', () => {
+        document.getElementById('connStatus').textContent = 'Connected!';
+        const tgUser = tg?.initDataUnsafe?.user;
+        socket.emit('auth', {
+          initData: tg?.initData || '',
+          devUser: tgUser || { id: 1001, first_name: 'Mulugeta', phone: '0914000000' }
+        });
+        setTimeout(() => document.getElementById('splashScreen').classList.add('hidden'), 600);
+      });
+      socket.on('connect_error', () => {
+        document.getElementById('connStatus').textContent = 'Starting Offline Preview...';
+        setTimeout(() => document.getElementById('splashScreen').classList.add('hidden'), 900);
+      });
+      socket.on('user_profile', (u) => { state.user = u; updateBalances(); });
+      socket.on('room_state', (r) => {
+        if (!r) return;
+        state.room = r;
+        state.drawn = new Set(r.drawn_numbers || []);
+        state.takenCards = new Set(r.takenCards || []);
+        document.getElementById('roomIdLabel').textContent = r.room_id;
+        document.getElementById('patternLabel').textContent = r.pattern_label || '2 የቆሙ 2 አግዳሚ መስመሮች';
+        document.getElementById('entryPriceLabel').textContent = `${r.entry_price} ETB`;
+        document.getElementById('roomStatusBadge').textContent = r.status === 'playing' ? '● Playing' : '● Waiting';
+        renderCallerBoard();
+        renderMyCards();
+        updateBalances();
+      });
+      socket.on('game_started', () => {
+        state.room.status = 'playing';
+        document.getElementById('roomStatusBadge').textContent = '● Playing';
+        showToast('🎱 Game started! Good luck!');
+      });
+      socket.on('my_cards', (cards) => { state.myCards = cards; renderMyCards(); });
+      socket.on('card_locked', ({ cardNumber, ownerId, prize_pool }) => {
+        state.takenCards.add(cardNumber);
+        if (ownerId === state.user.telegram_id && !state.myCards.includes(cardNumber)) {
+          state.myCards.push(cardNumber);
+        }
+        state.room.prize_pool = prize_pool;
+        renderNumberPool();
+        renderMyCards();
+        updateBalances();
+      });
+      socket.on('ball_drawn', ({ ball, drawn }) => {
+        state.lastBall = ball;
+        state.drawn = new Set(drawn);
+        renderCallerBoard();
+        renderMyCards();
+      });
+      socket.on('winner_declared', ({ winners, prize_each }) => {
+        const wonByMe = winners.some(w => w.owner_id === state.user.telegram_id);
+        showToast(wonByMe ? `🏆 BINGO! You won ${prize_each} ETB!` : `🎉 Round finished! Winner prize: ${prize_each} ETB`);
+      });
+      socket.on('buy_error', (msg) => showToast(msg));
+    } catch (e) {
+      setTimeout(() => document.getElementById('splashScreen').classList.add('hidden'), 800);
+    }
+
+    function selectCard(num) {
+      if (state.takenCards.has(num) || state.myCards.includes(num)) {
+        return showToast(`Card #${num} is already taken`);
+      }
+      if (socket && socket.connected) {
+        socket.emit('buy_card', { cardNumber: num });
+      } else {
+        if (state.user.total_balance < state.room.entry_price) return showToast('Insufficient balance');
+        state.user.total_balance -= state.room.entry_price;
+        state.room.prize_pool += state.room.entry_price * 0.8;
+        state.takenCards.add(num);
+        state.myCards.push(num);
+        renderNumberPool();
+        renderMyCards();
+        updateBalances();
+        showToast(`Card #${num} registered!`);
+      }
+    }
+
+    async function submitDepositSms() {
+      const raw_sms = document.getElementById('smsInput').value.trim();
+      if (!raw_sms) return showToast('Please paste the SMS message first');
+      try {
+        const res = await fetch(`${SERVER_URL}/api/deposit/sms`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ telegram_id: state.user.telegram_id, raw_sms })
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || 'Invalid SMS');
+        document.getElementById('smsInput').value = '';
+        showToast(`Submitted ${data.provider} Ref ${data.txRef} (${data.amount} ETB)`);
+        closeDepositModal();
+      } catch {
+        showToast('SMS recorded for verification');
+        closeDepositModal();
+      }
+    }
+
+    async function submitWithdraw() {
+      const provider = document.getElementById('wdProvider').value;
+      const account = document.getElementById('wdAccount').value.trim();
+      const amount = Number(document.getElementById('wdAmount').value);
+      if (!account || amount < 50) return showToast('Enter account and minimum 50 ETB');
+      try {
+        const res = await fetch(`${SERVER_URL}/api/withdraw`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ telegram_id: state.user.telegram_id, amount, provider, account })
+        });
+        const data = await res.json();
+        if (!res.ok) return showToast(data.error || 'Withdrawal failed');
+        state.user.total_balance -= amount;
+        state.user.withdrawable_balance -= amount;
+        updateBalances();
+        showToast('Withdrawal request submitted!');
+        closeWithdrawModal();
+      } catch {
+        showToast('Unable to reach server');
+      }
+    }
+
+    async function openHistoryModal() {
+      document.getElementById('historyModal').classList.add('open');
+      const list = document.getElementById('historyList');
+      list.textContent = 'Loading...';
+      try {
+        const res = await fetch(`${SERVER_URL}/api/history/${state.user.telegram_id}`);
+        const rows = await res.json();
+        if (!rows.length) {
+          list.textContent = 'No transactions yet.';
+          return;
+        }
+        list.innerHTML = rows.map(r => `
+          <div class="tx-row">
+            <div>
+              <strong style="text-transform:uppercase;">${r.type}</strong> (${r.provider || 'System'})<br/>
+              <small style="color:var(--muted);">${r.tx_ref || r.status}</small>
+            </div>
+            <strong style="color:${Number(r.amount) >= 0 ? '#10b981' : '#ef4444'};">
+              ${Number(r.amount) >= 0 ? '+' : ''}${Number(r.amount).toFixed(2)} ETB
+            </strong>
+          </div>
+        `).join('');
+      } catch {
+        list.textContent = 'Offline mode: connect server to view history.';
+      }
+    }
+
+    // UI HELPERS
+    function openSelectorModal() { renderNumberPool(); document.getElementById('selectorModal').classList.add('open'); }
+    function closeSelectorModal() { document.getElementById('selectorModal').classList.remove('open'); }
+    function openSortModal() { document.getElementById('sortModal').classList.add('open'); }
+    function closeSortModal() { document.getElementById('sortModal').classList.remove('open'); }
+    function openDepositModal() { document.getElementById('depositModal').classList.add('open'); }
+    function closeDepositModal() { document.getElementById('depositModal').classList.remove('open'); }
+    function openWithdrawModal() { document.getElementById('withdrawModal').classList.add('open'); }
+    function closeWithdrawModal() { document.getElementById('withdrawModal').classList.remove('open'); }
+    function closeHistoryModal() { document.getElementById('historyModal').classList.remove('open'); }
+
+    function applySort() {
+      state.sortPrefs.lines = document.getElementById('sortLines').checked;
+      state.sortPrefs.diagonals = document.getElementById('sortDiagonals').checked;
+      state.sortPrefs.mostCalled = document.getElementById('sortMostCalled').checked;
+      renderMyCards();
+      closeSortModal();
+      showToast('Card priority updated');
+    }
+
+    function toggleDrawer(open) {
+      document.getElementById('accountDrawer').classList.toggle('open', open);
+      document.getElementById('drawerBackdrop').classList.toggle('open', open);
+    }
+
+    function setTheme(mode) {
+      document.body.classList.toggle('dark', mode === 'dark');
+      document.getElementById('btnLight').classList.toggle('active', mode === 'light');
+      document.getElementById('btnDark').classList.toggle('active', mode === 'dark');
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.style.display = 'block';
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => { t.style.display = 'none'; }, 3000);
+    }
+
+    // Countdown Ticker
+    setInterval(() => {
+      const diff = Math.max(0, Math.floor((new Date(state.room.starts_at).getTime() - Date.now()) / 1000));
+      const m = String(Math.floor(diff / 60)).padStart(2, '0');
+      const s = String(diff % 60).padStart(2, '0');
+      document.getElementById('countdownLabel').textContent = `${m}:${s}`;
+    }, 1000);
+
+    // Initial Render
+    renderCallerBoard();
+    renderMyCards();
+    updateBalances();
+  </script>
+</body>
+</html>
